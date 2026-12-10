@@ -1,0 +1,230 @@
+=====================================================================
+ COMPLEMENTOS PARA CUMPLIR EL PDF AL PIE DE LA LETRA
+ Ronny Alexander Villar Medina - 2026-0534   (X.X = 5.34)
+ Se pegan ENCIMA de lo que ya configuraste (Config_Ronny_5.34, 06-SW1, 07-SW2).
+ Son comandos repetibles: si algo ya existe, no pasa nada.
+ Orden: SMC1 > R3 > R1 > R2 > SW1 > SW2 > SW3 > SW4 > ISP > WLC/servidores
+=====================================================================
+
+
+#####################################################################
+ 1. SMC1   (PDF tareas 1, 8, 9, 13)
+#####################################################################
+enable
+configure terminal
+! tarea 1: el usuario debe ser "Admin" (mayuscula) y la matricula
+no username admin
+username Admin secret Cisco123
+username 20260534 secret Cisco123
+! enlace a R3 activo y ruta de regreso (tareas 9 y 10)
+interface gi1/1/1
+ no shutdown
+exit
+ip route 0.0.0.0 0.0.0.0 5.34.75.97
+! tarea 8: miembros del LACP activos
+interface range gi1/0/22-23
+ no shutdown
+exit
+! tarea 13: DHCP snooping y DAI
+interface po1
+ ip dhcp snooping trust
+ ip arp inspection trust
+exit
+interface gi1/0/24
+ ip dhcp snooping trust
+ ip arp inspection trust
+exit
+ip dhcp snooping
+ip dhcp snooping vlan 3-6
+no ip dhcp snooping information option
+ip arp inspection vlan 3-6
+end
+copy running-config startup-config
+
+
+#####################################################################
+ 2. R3-DHCP   (PDF tareas 7, 9, 10)
+#####################################################################
+enable
+configure terminal
+! (solo si reiniciaste R3 y se borro el enlace al ISP)
+interface gi0/3/0
+ ip address 209.165.200.225 255.255.255.248
+ no shutdown
+exit
+! NAT para que 8.8.8.8 conteste
+interface gi0/3/0
+ ip nat outside
+exit
+interface range gi0/0/0, gi0/1/0, gi0/2/0
+ ip nat inside
+exit
+access-list 1 permit 5.34.0.0 0.0.255.255
+ip nat inside source list 1 interface gi0/3/0 overload
+! red de la VLAN 999 (tarea 4)
+ip route 5.34.75.112 255.255.255.248 5.34.75.106
+ip route 5.34.75.112 255.255.255.248 5.34.75.102 5
+! R2 como camino principal (R2 es el activo), R1 de respaldo
+no ip route 5.34.75.32 255.255.255.224 5.34.75.102
+no ip route 5.34.64.0 255.255.248.0 5.34.75.102
+ip route 5.34.75.32 255.255.255.224 5.34.75.102 5
+ip route 5.34.64.0 255.255.248.0 5.34.75.102 5
+! opcion 43 para que los APs encuentren el WLC (5.34.72.2)
+ip dhcp pool VLAN6
+ option 43 hex f104.0522.4802
+exit
+end
+copy running-config startup-config
+
+
+#####################################################################
+ 3. R1   (PDF tarea 4: HSRP tambien en la VLAN 999)
+#####################################################################
+enable
+configure terminal
+interface gi0/0.999
+ encapsulation dot1q 999 native
+ ip address 5.34.75.114 255.255.255.248
+ standby version 2
+ standby 999 ip 5.34.75.113
+ standby 999 priority 100
+ no shutdown
+exit
+end
+copy running-config startup-config
+
+
+#####################################################################
+ 4. R2   (PDF tarea 4: R2 ACTIVO tambien en la VLAN 999)
+#####################################################################
+enable
+configure terminal
+interface gi0/1.999
+ encapsulation dot1q 999 native
+ ip address 5.34.75.115 255.255.255.248
+ standby version 2
+ standby 999 ip 5.34.75.113
+ standby 999 priority 150
+ standby 999 preempt
+ no shutdown
+exit
+end
+copy running-config startup-config
+
+
+#####################################################################
+ 5. SW1   (PDF tarea 8)
+#####################################################################
+enable
+configure terminal
+interface range fa0/23-24
+ no shutdown
+exit
+end
+copy running-config startup-config
+
+
+#####################################################################
+ 6. SW2   (PDF tareas 5 y 8)
+#####################################################################
+enable
+configure terminal
+interface range fa0/23-24
+ no shutdown
+exit
+! la PC Docente va en la VLAN 300
+interface fa0/6
+ switchport access vlan 300
+exit
+end
+copy running-config startup-config
+
+
+#####################################################################
+ 7. SW3   (PDF tareas 8 y 13)
+#####################################################################
+enable
+configure terminal
+interface range gi0/1-2
+ no shutdown
+exit
+interface po1
+ ip dhcp snooping trust
+ ip arp inspection trust
+exit
+! puertos de servidores (IP estatica): confiables para DAI
+interface range fa0/1-3
+ ip arp inspection trust
+exit
+ip dhcp snooping
+ip dhcp snooping vlan 3-6
+no ip dhcp snooping information option
+ip arp inspection vlan 3-6
+end
+copy running-config startup-config
+! PCs: Empleados en fa0/4-6 | Finanzas en fa0/9 | Admin_TI en fa0/12
+
+
+#####################################################################
+ 8. SW4   (PDF tarea 14: maximo 2 MAC por puerto)
+#####################################################################
+enable
+configure terminal
+interface range fa0/2-3
+ switchport port-security maximum 2
+exit
+end
+copy running-config startup-config
+! gi0/2 (WLC) tiene maximo 5 porque por ahi salen las MAC de los clientes WiFi.
+! Si el puerto se apaga (err-disabled), quitale el port-security a gi0/2.
+
+
+#####################################################################
+ 9. ISP   (PDF tarea 1: solo hostname y banner)
+#####################################################################
+enable
+configure terminal
+hostname ISP
+banner motd #Ronny Alexander Villar Medina 20260534#
+end
+copy running-config startup-config
+
+
+#####################################################################
+ 10. SERVIDORES, WLC, APs Y LAPTOPS   (PDF tareas 11 y 12)
+#####################################################################
+ Perfil de PT (Options > User Profile):
+   Name: Ronny Alexander Villar Medina | E-Mail: 20260534
+
+ Servidores (IP estatica):
+   MAIL     5.34.74.130  /25  GW 5.34.74.129  DNS 5.34.74.131
+   DNS-WEB  5.34.74.131  /25  GW 5.34.74.129  DNS 5.34.74.131
+   FTP      5.34.74.132  /25  GW 5.34.74.129  DNS 5.34.74.131
+
+ WLC:
+   Management IP 5.34.72.2  mascara 255.255.254.0  gateway 5.34.72.1
+   Usuario Admin / contrasena Cisco123
+   3 WLANs con WPA2-Personal (PSK Cisco123):
+     Corporativos | Biblioteca | Campus
+   AP-BIBLIOTECA muestra: Corporativos + Biblioteca
+   AP-LOBBY muestra:      Campus + Corporativos
+   (AP Groups; si los APs no se unen, pon 5.34.72.2 como IP del controlador)
+ Laptops: Biblioteca -> Biblioteca | Corporativo -> Corporativos | Campus -> Campus
+
+
+#####################################################################
+ VERIFICACION POR TAREA DEL PDF
+#####################################################################
+ 1  SMC1: show ip ssh ; show run | include username     (Admin y 20260534)
+ 2  show vlan brief en SMC1, SW1, SW2, SW3, SW4
+ 3  ping entre VLANs desde una PC
+ 4  R2: show standby brief   (Active en 300, 500 y 999) | R1: Standby
+ 5  SW2: show spanning-tree vlan 300 | include Root      ("This bridge is the root")
+ 6  show ip interface brief en routers y SMC1
+ 7  PCs y APs: ipconfig /all   (IP por DHCP)
+ 8  SW1/SW2 y SMC1/SW3: show etherchannel summary         (SU y P)
+ 9  R3: show ip route
+ 10 R3: ping 8.8.8.8 ; PCs: ping 8.8.8.8
+ 11-12 laptops conectan a su SSID con Cisco123
+ 13-14 show port-security ; show ip dhcp snooping ; show ip arp inspection
+ 15 pings completos y: copy running-config startup-config en CADA equipo + File > Save
